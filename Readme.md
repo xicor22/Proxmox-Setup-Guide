@@ -44,13 +44,13 @@ ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINSsfdvBG1FG9Wi4ZuSOg134IacoypG8cI4JZpjTOvjt
 
 - ## Install Powertop 
 ```
-apt install powertop
+apt install powertop -y
 powertop --auto-tune
 ```
 
 - ## Install [Proxmorph](https://github.com/IT-BAER/proxmorph)
 ```
-apt install lm-sensors
+apt install lm-sensors -y
 bash <(curl -fsSL https://raw.githubusercontent.com/IT-BAER/proxmorph/main/install.sh) install
 ```
 
