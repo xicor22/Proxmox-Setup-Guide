@@ -105,6 +105,14 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/Proxmo
     bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/vm/haos-vm.sh)"
     ```
 
+    - ### [Pi-Hole](https://community-scripts.org/scripts/pihole) | [Pi-Hole HA Setup](https://github.com/xicor22/Proxmox-Setup-Guide/tree/main/readme/Pi-Hole_HA.md)
+    ```
+    bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/pihole.sh)"
+
+    ### Run in LXCs console
+    pihole setpassword
+    ```
+
     - ### [Dockge](https://community-scripts.org/scripts/dockge) 
     ```
 
@@ -125,14 +133,6 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/Proxmo
     - ### [Speedtest-Tracker](https://community-scripts.org/scripts/speedtest-tracker)
     ```
     bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/speedtest-tracker.sh)"
-    ```
-
-    - ### [Pi-Hole](https://community-scripts.org/scripts/pihole)
-    ```
-    bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/pihole.sh)"
-
-    ### Run in LXCs console
-    pihole setpassword
     ```
 
     - ### [ConvertX](https://community-scripts.org/scripts/convertx)
