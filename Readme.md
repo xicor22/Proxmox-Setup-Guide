@@ -115,7 +115,6 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/Proxmo
 
     - ### [Dockge](https://community-scripts.org/scripts/dockge) 
     ```
-
     bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/tools/addon/dockge.sh)"
     ```
 
@@ -126,7 +125,6 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/Proxmo
 
     - ### [Pi.Alert](https://community-scripts.org/scripts/pialert)
     ```
-
     bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/pialert.sh)"
     ```
 
