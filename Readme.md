@@ -61,7 +61,7 @@ echo 'net.ipv4.ip_forward = 1' | tee -a /etc/sysctl.d/99-tailscale.conf
 echo 'net.ipv6.conf.all.forwarding = 1' | tee -a /etc/sysctl.d/99-tailscale.conf
 sysctl -p /etc/sysctl.d/99-tailscale.conf
 tailscale up
-tailscale set --accept-routes=false --accept-dns=false --advertise-routes=192.168.1.0/24 --ssh --accept-risk=ssh --auto-update --advertise-exit-node --exit-node-allow-lan-access 
+tailscale set --accept-routes=false --accept-dns=false  --auto-update --advertise-exit-node --exit-node-allow-lan-access #Only advertise a single subnet router per network  
 ```
 
 - ## Setup Google Drive for backups
@@ -98,11 +98,103 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/Proxmo
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/tools/pve/cron-update-lxcs.sh)"
 
 alias upp='var_backup=no var_container=all var_unattended=yes var_skip_confirm=yes var_auto_reboot=yes bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/tools/pve/update-apps.sh)"' #alias to run updates for lxc services
+alias upd="apt update && apt install pve-headers && apt upgrade -y && apt autoremove -y"
 
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/tools/addon/cronmaster.sh)"
 ```
 
+- ## Install NVIDIA Drivers (LXC GPU Passthrough)
+    > Note: LXC GPU passthrough and VM (VFIO) GPU passthrough conflict with each other — choose one. If reverting from VM passthrough, remove or comment out your entries in `/etc/modprobe.d/vfio.conf` and `/etc/modprobe.d/blacklist-nvidia.conf`, run `update-initramfs -u -k all`, and reboot.
+
+    - ### Prerequisites
+        - Disable **Secure Boot** in BIOS/UEFI (otherwise unsigned kernel modules will prompt for signing).
+        - Install build prerequisites and Proxmox headers:
+        ```
+        apt update
+        apt install -y build-essential software-properties-common make pve-headers
+        update-initramfs -u
+        ```
+
+    - ### Install on Proxmox Host
+        - Download the latest Linux `.run` driver for your GPU from the [NVIDIA Driver Downloads](https://www.nvidia.com/en-us/drivers/) page and copy it to `/root/` on the Proxmox host. *(Alternatively, you can run `apt install -y nvidia-driver` for the Debian repo version, though it may not be the latest.)*
+        - Make it executable, run the installer, and follow the wizard prompts:
+        ```
+        cd /root
+        chmod +x NVIDIA-Linux-*.run
+        ./NVIDIA-Linux-*.run
+        ```
+        - Reboot the host and verify:
+        ```
+        reboot
+        # After reboot
+        nvidia-smi
+        ```
+
+    - ### Pass GPU Devices to LXC Container
+        - Identify the NVIDIA device nodes on the host:
+        ```
+        ls -al /dev/nvidia*
+        ```
+        - In the Proxmox GUI, open your LXC → **Resources** → **Add** → **Device Passthrough**, and add each listed device (for example: `/dev/nvidia0`, `/dev/nvidiactl`, `/dev/nvidia-uvm`, `/dev/nvidia-uvm-tools`, `/dev/nvidia-caps/nvidia-cap1`, `/dev/nvidia-caps/nvidia-cap2`).
+
+    - ### Install Inside LXC Container
+        - With the LXC container powered on, push the **exact same** `.run` driver file from the host into the container:
+        ```
+        pct push <CTID> /root/NVIDIA-Linux-<version>.run /root/NVIDIA-Linux-<version>.run
+        ```
+        - Inside the LXC console, install the userspace driver **without** kernel modules:
+        ```
+        chmod +x /root/NVIDIA-Linux-<version>.run
+        /root/NVIDIA-Linux-<version>.run --no-kernel-module
+        ```
+        - *(Optional — only if running Docker inside the LXC)* Install the CUDA and NVIDIA Container Toolkit:
+        ```
+        apt update
+        apt install -y nvidia-cuda-toolkit nvidia-container-toolkit
+        ```
+        - Verify inside the container:
+        ```
+        nvidia-smi
+        ```
+
+    - ### Update NVIDIA Drivers
+        1. Ensure Proxmox kernel headers and packages are up to date (or run your `upd` alias):
+        ```
+        apt update && apt install pve-headers && apt upgrade -y && apt autoremove -y
+        ```
+        2. Download the new NVIDIA `.run` driver file to `/root/` on the Proxmox host (remove older `.run` files first if needed), install it, and reboot:
+        ```
+        cd /root
+        chmod +x NVIDIA-Linux-<new-version>.run
+        ./NVIDIA-Linux-<new-version>.run
+        reboot
+        ```
+        3. After reboot, verify on the host and check that your device paths haven't changed:
+        ```
+        nvidia-smi
+        ls -al /dev/nvidia*
+        ```
+        4. Push the **exact same** `.run` file to each GPU-enabled LXC container:
+        ```
+        pct push <CTID> /root/NVIDIA-Linux-<new-version>.run /root/NVIDIA-Linux-<new-version>.run
+        ```
+        5. Inside each LXC container, run the installer with `--no-kernel-module` and verify:
+        ```
+        chmod +x /root/NVIDIA-Linux-<new-version>.run
+        /root/NVIDIA-Linux-<new-version>.run --no-kernel-module
+        nvidia-smi
+        ```
+        *(If running Docker inside the LXC, also keep `nvidia-cuda-toolkit` and `nvidia-container-toolkit` up to date via `apt`. Reboot the LXC if `nvidia-smi` reports a version mismatch.)*
+
+    > **Credit / Post Note:** Based on [How to Enable GPU Passthrough to LXC Containers in Proxmox](https://www.virtualizationhowto.com/2025/05/how-to-enable-gpu-passthrough-to-lxc-containers-in-proxmox/) by Brandon Lee (*Virtualization Howto*, May 2025).
+
 - ## Install services
+
+    - ### Copy Community Script Variables
+    ```
+    mkdir -p /usr/local/community-scripts/defaults
+    curl -fsSL https://github.com/xicor22/Proxmox-Setup-Guide/archive/refs/heads/main.tar.gz | tar -xz -C /usr/local/community-scripts/defaults --strip-components=2 "Proxmox-Setup-Guide-main/variables"
+    ```
 
     - ### [Home Assistant OS](https://community-scripts.org/scripts/haos-vm)
     ```
@@ -117,9 +209,9 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/Proxmo
     pihole setpassword
     ```
 
-    - ### [Dockge](https://community-scripts.org/scripts/dockge) 
+    - ### [Podman](https://community-scripts.org/scripts/podman) 
     ```
-    bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/tools/addon/dockge.sh)"
+    bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/podman.sh)"
     ```
 
     - ### [DDNS-Updater](https://community-scripts.org/scripts/ddns-updater)
@@ -127,34 +219,24 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/Proxmo
     bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/ddns-updater.sh)"
     ```
 
-    - ### [Pi.Alert](https://community-scripts.org/scripts/pialert)
+    - ### [Excalidraw](https://community-scripts.org/scripts/excalidraw)
     ```
-    bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/pialert.sh)"
-    ```
-
-    - ### [Speedtest-Tracker](https://community-scripts.org/scripts/speedtest-tracker)
-    ```
-    bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/speedtest-tracker.sh)"
+    bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/excalidraw.sh)"
     ```
 
-    - ### [ConvertX](https://community-scripts.org/scripts/convertx)
+    - ### [MySpeed](https://community-scripts.org/scripts/myspeed)
     ```
-    bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/convertx.sh)"
+    bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/myspeed.sh)"
     ```
 
-    - ### [Homelable](https://community-scripts.org/scripts/homelable)
+    - ### [OpenWebUI](https://community-scripts.org/scripts/openwebui)
     ```
-    bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/homelable.sh)"
+    bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/openwebui.sh)"
     ```
 
     - ### [Homarr](https://community-scripts.org/scripts/homarr)
     ```
     bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/homarr.sh)"
-    ```
-
-    - ### [Alpine-IT-Tools](https://community-scripts.org/scripts/alpine-it-tools)
-    ```
-    bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/alpine-it-tools.sh)"
     ```
 
     - ### [Nginx Proxy Manager](https://community-scripts.org/scripts/nginxproxymanager)
